@@ -1,0 +1,113 @@
+import { extendDate, prices } from '../services/plans.js'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createHmac, randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import mongoose from 'mongoose'
+import { models, DAY } from '../models/index.js'
+import { createApp } from '../app.js'
+
+test('admin CRUD, domain, grace, checkout and concurrent capture retries', async t => {
+  const db = await mongoose.createConnection('mongodb://127.0.0.1:' + (process.env.TEST_MONGO_PORT || 27017) + '/license_test_' + randomUUID(), {
+    serverSelectionTimeoutMS: 5000
+  }).asPromise()
+  t.after(async () => {
+    try { await db.dropDatabase() } finally { await db.close() }
+  })
+  const store = await models(db)
+  const env = {
+    ADMIN_EMAIL: 'owner@example.com', ADMIN_PASSWORD: randomUUID(), JWT_SECRET: randomUUID(),
+    RAZORPAY_KEY_ID: 'key', RAZORPAY_KEY_SECRET: 'secret', RAZORPAY_WEBHOOK_SECRET: 'webhook'
+  }
+  const payment = { id: 'pay_test', order_id: 'order_test', amount: 499900, currency: 'INR', status: 'authorized' }
+  const app = createApp(store, env, async (url, opts) => Response.json(
+    url.endsWith('/orders') ? { id: JSON.parse(opts.body).amount === 250000 ? 'order_half' : 'order_test', ...JSON.parse(opts.body) } : payment
+  ))
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  let token
+  async function call(path, body, expected = 200, method = body ? 'POST' : 'GET', headers = {}) {
+    const response = await fetch('http://127.0.0.1:' + server.address().port + '/api/' + path, {
+      method, body: JSON.stringify(body),
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, ...headers }
+    })
+    const text = await response.text()
+    assert.equal(response.status, expected, path + ' ' + response.status + ' ' + text)
+    return text.startsWith('{') || text.startsWith('[') ? JSON.parse(text) : text
+  }
+  await call('admin/clients', undefined, 401)
+  token = (await call('admin/login', { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD })).token
+  const client = await call('admin/clients', { name: 'Alice', email: 'a@example.com', phone: '123' }, 201)
+  const domain = 'example.com'
+  const date = days => new Date(Date.now() + days * DAY)
+  const license = await call('admin/licenses', {
+    domain, clientId: client._id, plan: '1 year', sixMonthAmount: 250000, startDate: date(-400), expiryDate: date(-8), amount: 499900
+  }, 201)
+  const input = { key: license.licenseKey, domain, plan: '1 year' }
+  const path = 'admin/licenses/' + license._id
+  const check = 'license/check?key=' + input.key + '&domain=' + domain
+  await call(check, undefined, 403, 'GET', { Origin: 'https://other.example.com' })
+  await call(check + '.invalid', undefined, 403)
+  assert.equal((await call(check)).status, 'expired')
+  await call(path, { renewalMessage: '  Please renew today  ' }, 200, 'PATCH')
+  assert.equal((await call(check)).renewalMessage, 'Please renew today')
+  await call(path, { renewalMessage: 'x'.repeat(501) }, 400, 'PATCH')
+  await call(path, { renewalMessage: '' }, 200, 'PATCH')
+  assert.equal((await call(check)).renewalMessage, '')
+  await call(path, { expiryDate: date(-2) }, 200, 'PATCH')
+  assert.equal((await call(check)).status, 'grace')
+  const initial = date(30)
+  await call(path, { expiryDate: initial }, 200, 'PATCH')
+  await call('license/create-order', input, 409)
+  const stream = await fetch('http://127.0.0.1:' + server.address().port + '/api/' + check.replace('/check','/events'), {
+    signal: AbortSignal.timeout(5000)
+  })
+  const reader = stream.body.getReader()
+  const readEvent = async () => new TextDecoder().decode((await reader.read()).value)
+  assert.match(await readEvent(), /data: \d+/)
+  await call(path + '/suspend', { suspended: true })
+  assert.match(await readEvent(), /data: refresh/)
+  await reader.cancel()
+  await call('license/create-order', {...input, plan:'3 months'}, 400)
+  const half = await call('license/create-order', {...input, plan:'6 months'}, 200)
+  assert.equal(half.amount,250000)
+  const order = await call('license/create-order', { ...input, amount: 1 })
+  assert.equal(order.amount, 499900)
+  const sign = (key, text) => createHmac('sha256', key).update(text).digest('hex')
+  const result = { ...input, razorpay_order_id: order.orderId, razorpay_payment_id: payment.id }
+  await call('payment/verify', result, 403)
+  result.razorpay_signature = sign('secret', 'order_test|pay_test')
+  await call('payment/verify', result, 409)
+  assert.equal((await call(check)).status, 'suspended')
+  payment.status = 'captured'
+  const event = { event: 'payment.captured', payload: { payment: { entity: payment } } }
+  await call('razorpay/webhook', event, 403)
+  const hook = () => call('razorpay/webhook', event, 200, 'POST', {
+    'x-razorpay-signature': sign('webhook', JSON.stringify(event))
+  })
+  await Promise.all([hook(), hook(), call('payment/verify', result)])
+  await hook()
+  const active = await call(check)
+  assert.equal(active.status, 'active')
+  assert.equal(active.expiryDate, extendDate(initial,'1 year').toISOString())
+  assert.equal((await call('admin/payments'))[0].status, 'paid')
+  await call(path + '/extend', { days: 5 }, 400)
+  await call(path + '/extend', { plan: '6 months' })
+  assert.equal((await call(check)).expiryDate, extendDate(new Date(active.expiryDate),'6 months').toISOString())
+  await call(path + '/suspend', { suspended: true })
+  await hook()
+  assert.equal((await call(check)).status, 'suspended')
+  for (let i = 0; i < 50; i++) await call(check)
+  await call(check, undefined, 429)
+  await call(path, undefined, 204, 'DELETE')
+  await call('admin/clients/' + client._id, undefined, 204, 'DELETE')
+})
+
+
+
+test('calendar month end', () => {
+  assert.deepEqual(prices({amount:500000}),{'6 months':250000,'1 year':500000})
+  assert.equal(extendDate(new Date('2023-08-31T12:00:00Z'),'6 months').toISOString(),'2024-02-29T12:00:00.000Z')
+  assert.equal(extendDate(new Date('2024-02-29T12:00:00Z'),'1 year').toISOString(),'2025-02-28T12:00:00.000Z')
+})

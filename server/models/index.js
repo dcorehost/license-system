@@ -1,0 +1,53 @@
+import { Schema } from 'mongoose'
+import { randomBytes } from 'node:crypto'
+import { isIP } from 'node:net'
+
+export const DAY = 86400000
+export function validHost(host) {
+  return typeof host === 'string' && host.length <= 253 &&
+    (isIP(host) || host.split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label)))
+}
+const string = { type: String, required: true, trim: true, maxlength: 200 }
+const amount = { type: Number, required: true, min: 100, validate: Number.isSafeInteger }
+const ref = name => ({ type: Schema.Types.ObjectId, ref: name, required: true, index: true })
+const options = { timestamps: true, optimisticConcurrency: true }
+const client = new Schema({
+  name: string,
+  email: { ...string, lowercase: true, match: /^[^\s@]+@[^\s@]+\.[^\s@]+$/ },
+  phone: string
+}, options)
+
+const license = new Schema({
+  licenseKey: { type: String, unique: true, default: () => randomBytes(24).toString('hex') },
+  clientId: ref('Client'),
+  domain: { ...string, lowercase: true, validate: validHost },
+  renewalMessage: { type: String, trim: true, maxlength: 500, default: '' },
+  plan: { type: String, enum: ['6 months', '1 year'], required: true },
+  amount,
+  sixMonthAmount: { ...amount, required: false },
+  startDate: { type: Date, default: Date.now, required: true },
+  expiryDate: { type: Date, required: true },
+  status: { type: String, enum: ['active','grace','expired','suspended'], default: 'active' },
+  lastCheckedAt: Date,
+  appliedOrders: { type: [String], default: [] }
+}, options)
+
+const payment = new Schema({
+  licenseId: ref('License'),
+  razorpayOrderId: { ...string, unique: true },
+  razorpayPaymentId: { type: String, unique: true, sparse: true },
+  amount, plan: { type: String, enum: ['6 months', '1 year'] },
+  termDays: Number, // Only used to settle orders issued before plan selection.
+
+  status: { type: String, enum: ['pending','paid','superseded'], default: 'pending' },
+  paidAt: Date
+}, options)
+payment.index({ licenseId: 1, status: 1 }, { unique: true, partialFilterExpression: { status: 'pending' } })
+
+export async function models(db) {
+  const Client = db.model('Client', client)
+  const License = db.model('License', license)
+  const Payment = db.model('Payment', payment)
+  await Promise.all([Client.init(), License.init(), Payment.init()])
+  return { Client, License, Payment }
+}
