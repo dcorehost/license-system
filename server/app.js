@@ -6,6 +6,9 @@ import { adminController } from './controllers/admin.js'
 import { adminRoutes } from './routes/admin.js'
 import { publicRoutes } from './routes/api.js'
 import dotenv from "dotenv";
+import dns from "node:dns";
+
+dns.setServers(["8.8.8.8", "1.1.1.1"]);
 dotenv.config();
 
 export function createApp(models, env = process.env, request = fetch) {
