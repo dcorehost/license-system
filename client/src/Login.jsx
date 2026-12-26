@@ -7,7 +7,7 @@ export function Brand() {
     <span className="bg-[#6953ed] rounded-xl p-2 text-white"><Layers size={23}/></span>Renewal HQ
   </div>
 }
-
+  
 export default function Login({ enter }) {
   const [visible, toggle] = useState(false)
   const [error, report] = useState('')
