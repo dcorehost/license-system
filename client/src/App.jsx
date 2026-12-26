@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { LayoutDashboard, Users, CreditCard, KeyRound, LogOut, Plus, Search, RefreshCw, Clock3, ArrowUpRight, Pencil, CodeXml, CalendarPlus, Pause, Play, Trash2, ShieldCheck } from 'lucide-react'
 import Login, { Brand } from './Login'
 import Editor from './Editor'
@@ -53,7 +53,7 @@ function Dashboard() {
 
   const rows = overview ? [...attention].sort((a,b)=>Date.parse(a.expiryDate)-Date.parse(b.expiryDate))
     : (data?.[kind] || []).filter(row=>{
-      const content = [row.name,row.company,row.taxId,row.email,row.phone,row.address1,row.address2,row.city,row.state,row.country,row.pincode,
+      const content = [row.name,row.company,row.taxId,row.countryCode,row.email,row.phone,row.address1,row.address2,row.city,row.state,row.country,row.pincode,
         row.domain,row.plan,row.licenseKey,row.razorpayPaymentId,
         row.razorpayOrderId,clientMap.get(row.clientId)?.name,licenseMap.get(row.licenseId)?.domain]
       return (filter==='All' || (filter==='Expiring soon'?soon(row):row.status===filter)) &&
@@ -120,7 +120,7 @@ function Dashboard() {
           <tbody>{rows.map(item=><tr key={item._id}>
             {kind==='clients'?<>
               <td>{item.name}{(item.company || item.taxId) && <small>{[item.company, item.taxId && 'Tax ID: ' + item.taxId].filter(Boolean).join(' · ')}</small>}</td>
-              <td>{item.email}</td><td>{item.phone}</td>
+              <td>{item.email}</td><td>{[item.countryCode, item.phone].filter(Boolean).join(' ')}</td>
               <td>{[item.address1, item.address2].filter(Boolean).join(', ') || '—'}
                 {(item.city || item.state || item.country || item.pincode) && <small>{[[item.city, item.state, item.country].filter(Boolean).join(', '), item.pincode].filter(Boolean).join(' - ')}</small>}</td>
               <td>{licenses.filter(l=>l.clientId===item._id).length}</td><td>{actions(item)}</td>

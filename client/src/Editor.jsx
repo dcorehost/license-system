@@ -1,6 +1,7 @@
-﻿import { useRef, useEffect, useState } from 'react'
+import { useRef, useEffect, useState } from 'react'
 import { X, Copy } from 'lucide-react'
 import { api, money } from './api'
+import ClientFields from './ClientFields'
 
 const standard = { sixMonthAmount: '5000', amount: '50000' }
 
@@ -94,19 +95,7 @@ export default function Editor({ selection, clients, close, saved }) {
         </details>
         {field('startDate','Start (local time)','datetime-local',local(item.startDate || now))}
         {item._id ? field('expiryDate','Expiry (local time)','datetime-local',local(item.expiryDate)) : <p>Initial expiry follows the selected plan. Clients can choose either plan at renewal.</p>}
-      </> : <div className="grid sm:grid-cols-2 gap-4">
-        <div className="sm:col-span-2">{field('name','Client name','text',item.name,{maxLength:200,autoComplete:'name'})}</div>
-        {field('company','Company (optional)','text',item.company,{required:false,maxLength:200,autoComplete:'organization'})}
-        {field('taxId','Tax ID (optional)','text',item.taxId,{required:false,maxLength:200,placeholder:'e.g. GST / VAT / EIN'})}
-        {field('email','Email','email',item.email,{maxLength:200,autoComplete:'email'})}
-        {field('phone','Phone number','tel',item.phone,{maxLength:200,autoComplete:'tel'})}
-        <div className="sm:col-span-2">{field('address1','Address 1','text',item.address1,{maxLength:200,autoComplete:'address-line1'})}</div>
-        <div className="sm:col-span-2">{field('address2','Address 2 (optional)','text',item.address2,{required:false,maxLength:200,autoComplete:'address-line2'})}</div>
-        {field('city','City','text',item.city,{maxLength:200,autoComplete:'address-level2'})}
-        {field('state','State','text',item.state,{maxLength:200,autoComplete:'address-level1'})}
-        {field('country','Country','text',item.country,{maxLength:200,autoComplete:'country-name'})}
-        {field('pincode','Pincode','text',item.pincode,{maxLength:20,autoComplete:'postal-code'})}
-      </div>
+      </> : <ClientFields item={item} field={field}/>
       : action==='Extend' ? plans
       : <p>{action} <b>{item.domain || item.name}</b>? {action==='Delete' && 'This cannot be undone.'}</p>}
       {error && <p role="alert">{error}</p>}

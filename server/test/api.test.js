@@ -38,10 +38,21 @@ test('admin CRUD, domain, grace, checkout and concurrent capture retries', async
   }
   await call('admin/clients', undefined, 401)
   token = (await call('admin/login', { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD })).token
+  const countries = await call('admin/locations/countries')
+  const india = countries.find(c => c.name === 'India')
+  assert.equal(india?.phonecode, '+91')
+  const inCities = await call('admin/locations/cities?country=India')
+  assert.ok(inCities.includes('Bengaluru'))
+  const kaStates = await call('admin/locations/states?country=India&city=Bengaluru')
+  assert.deepEqual(kaStates.map(s => s.name), ['Karnataka'])
+  const springfieldStates = await call('admin/locations/states?country=United+States&city=Springfield')
+  assert.ok(springfieldStates.length > 1)
+  await call('admin/locations/cities', undefined, 400)
   const client = await call('admin/clients', {
-    name: 'Alice', email: 'a@example.com', phone: '123',
+    name: 'Alice', countryCode: '+91', email: 'a@example.com', phone: '123',
     address1: '123 Main St', city: 'Mumbai', state: 'Maharashtra', country: 'India', pincode: '400001'
   }, 201)
+  assert.equal(client.countryCode, '+91')
   assert.equal(client.company, '')
   assert.equal(client.taxId, '')
   assert.equal(client.address2, '')

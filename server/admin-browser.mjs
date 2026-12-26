@@ -1,4 +1,4 @@
-﻿import { extendDate } from './services/plans.js'
+import { extendDate } from './services/plans.js'
 import { chromium } from 'playwright-core'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -32,16 +32,21 @@ try {
   await fill('name','Example')
   await fill('company','Example Pvt Ltd')
   await fill('taxId','27ABCDE1234F1Z5')
-  await fill('phone','123456789')
   await fill('email','client@example.org')
+  await page.locator('select[name=country] option[value="India"]').waitFor({ state: 'attached' })
+  await page.locator('select[name=country]').selectOption('India')
+  assert.equal(await page.locator('select[name=countryCode]').inputValue(), '+91')
+  await page.locator('select[name=city] option[value="Bengaluru"]').waitFor({ state: 'attached' })
+  await page.locator('select[name=city]').selectOption('Bengaluru')
+  await page.locator('select[name=state] option[value="Karnataka"]').waitFor({ state: 'attached' })
+  assert.equal(await page.locator('select[name=state]').inputValue(), 'Karnataka')
+  await fill('pincode','560001')
+  await fill('phone','123456789')
   await fill('address1','123 MG Road')
   await fill('address2','Suite 4B')
-  await fill('city','Bengaluru')
-  await fill('state','Karnataka')
-  await fill('country','India')
-  await fill('pincode','560001')
   await click('Add client')
   await page.getByText('client@example.org').waitFor()
+  await page.getByText('+91 123456789').waitFor()
   await page.getByText('Example Pvt Ltd · Tax ID: 27ABCDE1234F1Z5').waitFor()
   await page.getByText('123 MG Road, Suite 4B').waitFor()
   await page.getByText('Bengaluru, Karnataka, India - 560001').waitFor()

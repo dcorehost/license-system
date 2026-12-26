@@ -1,4 +1,4 @@
-﻿import { Router } from 'express'
+import { Router } from 'express'
 import { rateLimit } from 'express-rate-limit'
 import { adminAuth } from '../middleware/auth.js'
 
@@ -15,5 +15,8 @@ export function adminRoutes(controller, env) {
   router.post('/licenses/:id/extend', controller.extend)
   router.post('/licenses/:id/suspend', controller.suspend)
   router.get('/payments', controller.payments)
+  router.get('/locations/countries', controller.locations.countries)
+  router.get('/locations/cities', controller.locations.cities)
+  router.get('/locations/states', controller.locations.states)
   return router
 }

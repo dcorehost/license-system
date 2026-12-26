@@ -1,9 +1,10 @@
-﻿import { extendDate, months, prices } from '../services/plans.js'
+import { extendDate, months, prices } from '../services/plans.js'
 import { requireValue, state } from '../services/common.js'
+import { getCountries, getCities, getStates } from '../services/locations.js'
 
 export function adminController({ Client, License, Payment }, grace) {
   const fields = new Map([
-    [Client, ['name', 'company', 'taxId', 'email', 'phone', 'address1', 'address2', 'city', 'state', 'country', 'pincode']],
+    [Client, ['name', 'company', 'taxId', 'countryCode', 'email', 'phone', 'address1', 'address2', 'city', 'state', 'country', 'pincode']],
     [License, ['clientId', 'domain', 'plan', 'amount', 'startDate', 'expiryDate', 'sixMonthAmount', 'renewalMessage']]
   ])
 
@@ -91,6 +92,20 @@ export function adminController({ Client, License, Payment }, grace) {
       const { licenseId } = req.query
       requireValue(licenseId === undefined || typeof licenseId === 'string')
       res.json(await Payment.find(licenseId ? { licenseId } : {}).sort({ createdAt: -1 }))
+    },
+    locations: {
+      countries: (req, res) => res.json(getCountries()),
+      cities: (req, res) => {
+        const { country } = req.query
+        requireValue(typeof country === 'string' && country.trim().length > 0 && country.length <= 200)
+        res.json(getCities(country))
+      },
+      states: (req, res) => {
+        const { country, city } = req.query
+        requireValue(typeof country === 'string' && country.trim().length > 0 && country.length <= 200)
+        requireValue(city === undefined || (typeof city === 'string' && city.length <= 200))
+        res.json(getStates(country, city))
+      }
     }
   }
 }

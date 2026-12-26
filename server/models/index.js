@@ -16,6 +16,7 @@ const client = new Schema({
   name: string,
   company: optionalString,
   taxId: optionalString,
+  countryCode: { type: String, trim: true, maxlength: 20, default: '' },
   email: { ...string, lowercase: true, match: /^[^\s@]+@[^\s@]+\.[^\s@]+$/ },
   phone: string,
   address1: string,
