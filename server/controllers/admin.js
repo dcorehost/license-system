@@ -3,7 +3,7 @@ import { requireValue, state } from '../services/common.js'
 
 export function adminController({ Client, License, Payment }, grace) {
   const fields = new Map([
-    [Client, ['name', 'email', 'phone']],
+    [Client, ['name', 'company', 'taxId', 'email', 'phone', 'address1', 'address2', 'city', 'state', 'country', 'pincode']],
     [License, ['clientId', 'domain', 'plan', 'amount', 'startDate', 'expiryDate', 'sixMonthAmount', 'renewalMessage']]
   ])
 

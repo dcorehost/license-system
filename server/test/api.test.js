@@ -38,7 +38,20 @@ test('admin CRUD, domain, grace, checkout and concurrent capture retries', async
   }
   await call('admin/clients', undefined, 401)
   token = (await call('admin/login', { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD })).token
-  const client = await call('admin/clients', { name: 'Alice', email: 'a@example.com', phone: '123' }, 201)
+  const client = await call('admin/clients', {
+    name: 'Alice', email: 'a@example.com', phone: '123',
+    address1: '123 Main St', city: 'Mumbai', state: 'Maharashtra', country: 'India', pincode: '400001'
+  }, 201)
+  assert.equal(client.company, '')
+  assert.equal(client.taxId, '')
+  assert.equal(client.address2, '')
+  const updatedClient = await call('admin/clients/' + client._id, {
+    company: 'Acme Corp', taxId: '27ABCDE1234F1Z5', address2: 'Floor 4'
+  }, 200, 'PATCH')
+  assert.equal(updatedClient.company, 'Acme Corp')
+  assert.equal(updatedClient.taxId, '27ABCDE1234F1Z5')
+  assert.equal(updatedClient.address2, 'Floor 4')
+  await call('admin/clients', { name: 'Bob', email: 'b@example.com', phone: '456' }, 400)
   const domain = 'example.com'
   const date = days => new Date(Date.now() + days * DAY)
   const license = await call('admin/licenses', {

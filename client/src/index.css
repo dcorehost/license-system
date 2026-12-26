@@ -43,6 +43,7 @@ small{display:block;color:#777e98;margin-top:3px}
 .actions button:hover,.secondary:hover{color:#644adf;background:#f1efff}
 .actions button:last-child:hover{color:red;background:#ffeded}
 dialog{margin:auto;width:min(470px,94vw);max-height:92svh;border-radius:20px;padding:24px;color:inherit;box-shadow:0 24px 72px #11123430}
+dialog.dialog-wide{width:min(620px,94vw)}
 dialog::backdrop{background:#13142c77;backdrop-filter:blur(3px)}
 @media(max-width:1023px){nav button{flex:1;flex-direction:column;gap:4px;font-size:12px;padding:8px 2px}.stat{padding:14px;font-size:12px}}
 @media(max-height:720px){.art svg{height:63%;top:33%}}

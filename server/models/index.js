@@ -8,13 +8,22 @@ export function validHost(host) {
     (isIP(host) || host.split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label)))
 }
 const string = { type: String, required: true, trim: true, maxlength: 200 }
+const optionalString = { type: String, trim: true, maxlength: 200, default: '' }
 const amount = { type: Number, required: true, min: 100, validate: Number.isSafeInteger }
 const ref = name => ({ type: Schema.Types.ObjectId, ref: name, required: true, index: true })
 const options = { timestamps: true, optimisticConcurrency: true }
 const client = new Schema({
   name: string,
+  company: optionalString,
+  taxId: optionalString,
   email: { ...string, lowercase: true, match: /^[^\s@]+@[^\s@]+\.[^\s@]+$/ },
-  phone: string
+  phone: string,
+  address1: string,
+  address2: optionalString,
+  city: string,
+  state: string,
+  country: string,
+  pincode: { type: String, required: true, trim: true, maxlength: 20 }
 }, options)
 
 const license = new Schema({

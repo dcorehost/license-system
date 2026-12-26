@@ -56,12 +56,13 @@ export default function Editor({ selection, clients, close, saved }) {
     } catch (e) { report(e.message); wait(false) }
   }
   const field = (name, text, type='text', value=item[name], props={}) =>
-    <label>{text}<input required name={name} type={type} defaultValue={value} {...props}/></label>
+    <label>{text}<input required name={name} type={type} defaultValue={value ?? ''} {...props}/></label>
   const plans = <label>{action === 'Extend' ? 'Extend by' : 'Maintenance plan'}<select name="plan" defaultValue={item.plan === '6 months' ? '6 months' : '1 year'}>
     <option value="6 months">6 months — {money(Math.round(rates.sixMonthAmount * 100))}</option>
     <option value="1 year">1 year — {money(Math.round(rates.amount * 100))}</option>
   </select></label>
-  return <dialog ref={ref} onCancel={busy?e=>e.preventDefault():close}>
+  const clientForm = !license && ['Edit','Add'].includes(action)
+  return <dialog ref={ref} className={clientForm ? 'dialog-wide' : undefined} onCancel={busy?e=>e.preventDefault():close}>
     <div className="flex items-center justify-between mb-5"><h2>{title}</h2><button disabled={busy} onClick={close} aria-label="Close"><X/></button></div>
     {action === 'SDK' ? <>
       <p>Place this script once on <b>{item.domain}</b>. Use your deployed HTTPS server address for production.</p>
@@ -73,7 +74,7 @@ export default function Editor({ selection, clients, close, saved }) {
     </> : <form className="grid gap-4" onSubmit={submit}>
       {['Edit','Add'].includes(action) ? license ? <>
         <label>Client<select required name="clientId" defaultValue={item.clientId || ''}><option value="">Choose a client</option>
-          {clients.map(c=><option key={c._id} value={c._id}>{c.name} · {c.email}</option>)}</select></label>
+          {clients.map(c=><option key={c._id} value={c._id}>{c.name}{c.company ? ' (' + c.company + ')' : ''} · {c.email}</option>)}</select></label>
         {field('domain','Website hostname','text',item.domain,{placeholder:'example.com',pattern:'[^/: ]+'})}
         {plans}
         <label>Renewal message (optional)
@@ -93,7 +94,19 @@ export default function Editor({ selection, clients, close, saved }) {
         </details>
         {field('startDate','Start (local time)','datetime-local',local(item.startDate || now))}
         {item._id ? field('expiryDate','Expiry (local time)','datetime-local',local(item.expiryDate)) : <p>Initial expiry follows the selected plan. Clients can choose either plan at renewal.</p>}
-      </> : <>{field('name','Client name')}{field('email','Email','email')}{field('phone','Phone','tel')}</>
+      </> : <div className="grid sm:grid-cols-2 gap-4">
+        <div className="sm:col-span-2">{field('name','Client name','text',item.name,{maxLength:200,autoComplete:'name'})}</div>
+        {field('company','Company (optional)','text',item.company,{required:false,maxLength:200,autoComplete:'organization'})}
+        {field('taxId','Tax ID (optional)','text',item.taxId,{required:false,maxLength:200,placeholder:'e.g. GST / VAT / EIN'})}
+        {field('email','Email','email',item.email,{maxLength:200,autoComplete:'email'})}
+        {field('phone','Phone number','tel',item.phone,{maxLength:200,autoComplete:'tel'})}
+        <div className="sm:col-span-2">{field('address1','Address 1','text',item.address1,{maxLength:200,autoComplete:'address-line1'})}</div>
+        <div className="sm:col-span-2">{field('address2','Address 2 (optional)','text',item.address2,{required:false,maxLength:200,autoComplete:'address-line2'})}</div>
+        {field('city','City','text',item.city,{maxLength:200,autoComplete:'address-level2'})}
+        {field('state','State','text',item.state,{maxLength:200,autoComplete:'address-level1'})}
+        {field('country','Country','text',item.country,{maxLength:200,autoComplete:'country-name'})}
+        {field('pincode','Pincode','text',item.pincode,{maxLength:20,autoComplete:'postal-code'})}
+      </div>
       : action==='Extend' ? plans
       : <p>{action} <b>{item.domain || item.name}</b>? {action==='Delete' && 'This cannot be undone.'}</p>}
       {error && <p role="alert">{error}</p>}
