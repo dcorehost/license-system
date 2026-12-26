@@ -125,7 +125,7 @@ function Dashboard() {
                 {(item.city || item.state || item.country || item.pincode) && <small>{[[item.city, item.state, item.country].filter(Boolean).join(', '), item.pincode].filter(Boolean).join(' - ')}</small>}</td>
               <td>{licenses.filter(l=>l.clientId===item._id).length}</td><td>{actions(item)}</td>
             </>:kind==='licenses'?<>
-              <td>{item.domain}</td><td>{clientMap.get(item.clientId)?.name}</td><td>{item.plan}<small>{money(item.amount)} · {item.termDays} days</small></td>
+              <td>{item.domain}</td><td>{clientMap.get(item.clientId)?.name}</td><td>{item.plan}<small>{money(item.amount)}</small></td>
               <td>{date(item.expiryDate)}</td><td>{badge(item)}</td><td>{actions(item)}</td>
             </>:<>
               <td>{licenseMap.get(item.licenseId)?.domain || 'Deleted license'}</td>

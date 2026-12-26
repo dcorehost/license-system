@@ -1,4 +1,4 @@
-import { prices, months } from '../services/plans.js'
+import { prices, months, normalizePlan } from '../services/plans.js'
 import { DAY, validHost } from '../models/index.js'
 import { requireValue, state } from '../services/common.js'
 import { renewals } from '../services/renewal.js'
@@ -32,7 +32,7 @@ export function publicController(models, gateway, grace, supportEmail) {
       daysLeft: Math.ceil((license.expiryDate - Date.now()) / DAY),
       renewUrl: '/api/license/create-order',
       prices: prices(license),
-      plan: license.plan === '6 months' ? '6 months' : '1 year',
+      plan: normalizePlan(license.plan),
       supportEmail
     }
   }

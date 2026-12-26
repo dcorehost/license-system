@@ -1,9 +1,10 @@
 import { useRef, useEffect, useState } from 'react'
 import { X, Copy } from 'lucide-react'
-import { api, money } from './api'
+import { api } from './api'
 import ClientFields from './ClientFields'
 
-const standard = { sixMonthAmount: '5000', amount: '50000' }
+const PLANS = [1, 3, 6, 12, 24, 36, 48, 60].map(m => m === 1 ? '1 month' : m + ' months')
+const toPlan = value => value === '1 year' ? '12 months' : PLANS.includes(value) ? value : '12 months'
 
 function local(value) {
   const d = new Date(value)
@@ -16,10 +17,7 @@ export default function Editor({ selection, clients, close, saved }) {
   const label = license ? 'license' : 'client'
   const title = action === 'SDK' ? 'Install license' : action + ' ' + label
   const [now] = useState(Date.now)
-  const [rates, setRates] = useState(() => item._id && license ? {
-    sixMonthAmount: String(item.prices['6 months'] / 100),
-    amount: String(item.amount / 100)
-  } : standard)
+  const [amount, setAmount] = useState(() => item._id && license ? String(item.amount / 100) : '')
   const ref = useRef(null)
   const [error, report] = useState('')
   const [busy, wait] = useState(false)
@@ -43,9 +41,21 @@ export default function Editor({ selection, clients, close, saved }) {
         method = 'POST'
         if (action !== 'Extend') data.suspended = action === 'Suspend'
       }
-      if (data.amount) {
-        data.amount = Math.round(Number(data.amount)*100)
-        data.sixMonthAmount = Math.round(Number(data.sixMonthAmount)*100)
+      if (license && ['Add', 'Edit'].includes(action)) {
+        data.domain = (data.domain || '').trim().toLowerCase()
+        if (!data.domain || /[\s/:]/.test(data.domain) || data.domain.includes('_')) {
+          report('Enter a valid website hostname without http://, path, or port (e.g. example.com).')
+          wait(false)
+          return
+        }
+        const rawAmount = (data.amount || '').trim()
+        const paise = /^\d+(\.\d{1,2})?$/.test(rawAmount) ? Math.round(Number(rawAmount) * 100) : NaN
+        if (!Number.isSafeInteger(paise) || paise < 100) {
+          report('Enter a valid payment amount of at least ₹1 (up to 2 decimal places).')
+          wait(false)
+          return
+        }
+        data.amount = paise
         for (const key of ['startDate','expiryDate']) {
           if (!data[key]) continue
           if (item[key] && local(item[key]) === data[key]) delete data[key]
@@ -58,9 +68,8 @@ export default function Editor({ selection, clients, close, saved }) {
   }
   const field = (name, text, type='text', value=item[name], props={}) =>
     <label>{text}<input required name={name} type={type} defaultValue={value ?? ''} {...props}/></label>
-  const plans = <label>{action === 'Extend' ? 'Extend by' : 'Maintenance plan'}<select name="plan" defaultValue={item.plan === '6 months' ? '6 months' : '1 year'}>
-    <option value="6 months">6 months — {money(Math.round(rates.sixMonthAmount * 100))}</option>
-    <option value="1 year">1 year — {money(Math.round(rates.amount * 100))}</option>
+  const plans = <label>{action === 'Extend' ? 'Extend by' : 'Duration (months)'}<select required name="plan" defaultValue={toPlan(item.plan)}>
+    {PLANS.map(plan => <option key={plan} value={plan}>{plan}</option>)}
   </select></label>
   const clientForm = !license && ['Edit','Add'].includes(action)
   return <dialog ref={ref} className={clientForm ? 'dialog-wide' : undefined} onCancel={busy?e=>e.preventDefault():close}>
@@ -78,23 +87,19 @@ export default function Editor({ selection, clients, close, saved }) {
           {clients.map(c=><option key={c._id} value={c._id}>{c.name}{c.company ? ' (' + c.company + ')' : ''} · {c.email}</option>)}</select></label>
         {field('domain','Website hostname','text',item.domain,{placeholder:'example.com',pattern:'[^/: ]+'})}
         {plans}
+        <label>Payment amount (₹)
+          <input required type="text" inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" name="amount"
+            value={amount} onChange={event=>setAmount(event.target.value)}
+            placeholder="Enter manual amount (e.g. 5000)"/>
+          <span className="block mt-1 text-xs font-normal text-slate-600">Manual amount this client will pay for each renewal period.</span>
+        </label>
         <label>Renewal message (optional)
           <textarea className="field resize-y" name="renewalMessage" rows={3} maxLength={500}
             defaultValue={item.renewalMessage || ''} placeholder="Please renew your license to continue."/>
           <span className="block mt-1 text-xs font-normal text-slate-600">Shown when suspended or expired. Leave blank for the default message. Up to 500 characters.</span>
         </label>
-        <details>
-          <summary className="cursor-pointer text-indigo-700 font-semibold">Edit renewal prices</summary>
-          <div className="grid grid-cols-2 gap-3 my-3">
-            {Object.keys(standard).map(key => <label key={key}>{key === 'amount' ? '1 year' : '6 months'} (₹)
-              <input type="number" required min="1" step="0.01" name={key} value={rates[key]}
-                onChange={event=>setRates({...rates,[key]:event.target.value})}/>
-            </label>)}
-          </div>
-          <button type="button" className="link" onClick={()=>setRates(standard)}>Use standard prices</button>
-        </details>
         {field('startDate','Start (local time)','datetime-local',local(item.startDate || now))}
-        {item._id ? field('expiryDate','Expiry (local time)','datetime-local',local(item.expiryDate)) : <p>Initial expiry follows the selected plan. Clients can choose either plan at renewal.</p>}
+        {item._id ? field('expiryDate','Expiry (local time)','datetime-local',local(item.expiryDate)) : <p>Initial expiry follows the start date and selected duration. When it finishes, the client renews for that duration at the amount entered above.</p>}
       </> : <ClientFields item={item} field={field}/>
       : action==='Extend' ? plans
       : <p>{action} <b>{item.domain || item.name}</b>? {action==='Delete' && 'This cannot be undone.'}</p>}

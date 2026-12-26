@@ -1,8 +1,21 @@
+import { PLAN_MONTHS } from '../models/index.js'
 import { requireValue } from './common.js'
 
 export function months(plan) {
-  requireValue(plan === '6 months' || plan === '1 year', 400, 'Select 6 months or 1 year')
-  return plan === '6 months' ? 6 : 12
+  if (plan === '1 year') return 12
+  const match = typeof plan === 'string' && /^(\d+)\s+months?$/.exec(plan.trim())
+  const count = match ? Number(match[1]) : 0
+  requireValue(
+    PLAN_MONTHS.includes(count) && plan.trim() === (count === 1 ? '1 month' : count + ' months'),
+    400,
+    'Select 1, 3, 6, 12, 24, 36, 48, or 60 months'
+  )
+  return count
+}
+
+export function normalizePlan(plan) {
+  const count = months(plan)
+  return count === 1 ? '1 month' : count + ' months'
 }
 
 // Use Indian billing time, clamping the day at month end.
@@ -16,5 +29,5 @@ export function extendDate(value, plan) {
 }
 
 export function prices(license) {
-  return { '6 months': license.sixMonthAmount ?? Math.max(100, Math.round(license.amount / 2)), '1 year': license.amount }
+  return { [normalizePlan(license.plan)]: license.amount }
 }

@@ -1,4 +1,4 @@
-import { extendDate, prices } from '../services/plans.js'
+import { extendDate, months, prices } from '../services/plans.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHmac, randomUUID } from 'node:crypto'
@@ -65,10 +65,24 @@ test('admin CRUD, domain, grace, checkout and concurrent capture retries', async
   await call('admin/clients', { name: 'Bob', email: 'b@example.com', phone: '456' }, 400)
   const domain = 'example.com'
   const date = days => new Date(Date.now() + days * DAY)
+  const invalidCases = [
+    [{ domain: 'https://bad.example.com', clientId: client._id, plan: '3 months', amount: 150000 }, 'hostname'],
+    [{ domain: 'bad.example.com', clientId: client._id, plan: '2 months', amount: 150000 }, '1, 3, 6, 12, 24, 36, 48, or 60 months'],
+    [{ domain: 'bad.example.com', clientId: client._id, plan: '3 months', amount: 99 }, 'at least ₹1'],
+    [{ domain: 'bad.example.com', clientId: client._id, plan: '3 months', amount: 150.5 }, 'at least ₹1'],
+    [{ domain: 'bad.example.com', clientId: 'not-an-id', plan: '3 months', amount: 150000 }, 'valid client'],
+    [{ domain: 'bad.example.com', clientId: client._id, plan: '3 months', amount: 150000, startDate: 'bad-date' }, 'start date'],
+    [{ domain: 'bad.example.com', clientId: client._id, plan: '3 months', amount: 150000, renewalMessage: 'x'.repeat(501) }, '500 characters']
+  ]
+  for (const [body, expected] of invalidCases) {
+    const err = await call('admin/licenses', body, 400)
+    assert.match(err.error, new RegExp(expected, 'i'))
+  }
   const license = await call('admin/licenses', {
-    domain, clientId: client._id, plan: '1 year', sixMonthAmount: 250000, startDate: date(-400), expiryDate: date(-8), amount: 499900
+    domain, clientId: client._id, plan: '12 months', startDate: date(-400), expiryDate: date(-8), amount: 499900
   }, 201)
-  const input = { key: license.licenseKey, domain, plan: '1 year' }
+  assert.deepEqual(license.prices, { '12 months': 499900 })
+  const input = { key: license.licenseKey, domain, plan: '12 months' }
   const path = 'admin/licenses/' + license._id
   const check = 'license/check?key=' + input.key + '&domain=' + domain
   await call(check, undefined, 403, 'GET', { Origin: 'https://other.example.com' })
@@ -93,11 +107,11 @@ test('admin CRUD, domain, grace, checkout and concurrent capture retries', async
   await call(path + '/suspend', { suspended: true })
   assert.match(await readEvent(), /data: refresh/)
   await reader.cancel()
-  await call('license/create-order', {...input, plan:'3 months'}, 400)
-  const half = await call('license/create-order', {...input, plan:'6 months'}, 200)
-  assert.equal(half.amount,250000)
+  await call('license/create-order', {...input, plan:'2 months'}, 400)
+  await call('license/create-order', {...input, plan:'6 months'}, 400)
   const order = await call('license/create-order', { ...input, amount: 1 })
   assert.equal(order.amount, 499900)
+  assert.equal(order.plan, '12 months')
   const sign = (key, text) => createHmac('sha256', key).update(text).digest('hex')
   const result = { ...input, razorpay_order_id: order.orderId, razorpay_payment_id: payment.id }
   await call('payment/verify', result, 403)
@@ -114,15 +128,20 @@ test('admin CRUD, domain, grace, checkout and concurrent capture retries', async
   await hook()
   const active = await call(check)
   assert.equal(active.status, 'active')
-  assert.equal(active.expiryDate, extendDate(initial,'1 year').toISOString())
+  assert.equal(active.expiryDate, extendDate(initial,'12 months').toISOString())
   assert.equal((await call('admin/payments'))[0].status, 'paid')
   await call(path + '/extend', { days: 5 }, 400)
-  await call(path + '/extend', { plan: '6 months' })
-  assert.equal((await call(check)).expiryDate, extendDate(new Date(active.expiryDate),'6 months').toISOString())
+  await call(path + '/extend', { plan: '2 months' }, 400)
+  await call(path + '/extend', { plan: '24 months' })
+  assert.equal((await call(check)).expiryDate, extendDate(new Date(active.expiryDate),'24 months').toISOString())
+  await call(path, { plan: '1 month', amount: 150000 }, 200, 'PATCH')
+  const monthly = await call(check)
+  assert.equal(monthly.plan, '1 month')
+  assert.deepEqual(monthly.prices, { '1 month': 150000 })
   await call(path + '/suspend', { suspended: true })
   await hook()
   assert.equal((await call(check)).status, 'suspended')
-  for (let i = 0; i < 50; i++) await call(check)
+  for (let i = 0; i < 49; i++) await call(check)
   await call(check, undefined, 429)
   await call(path, undefined, 204, 'DELETE')
   await call('admin/clients/' + client._id, undefined, 204, 'DELETE')
@@ -130,8 +149,13 @@ test('admin CRUD, domain, grace, checkout and concurrent capture retries', async
 
 
 
-test('calendar month end', () => {
-  assert.deepEqual(prices({amount:500000}),{'6 months':250000,'1 year':500000})
-  assert.equal(extendDate(new Date('2023-08-31T12:00:00Z'),'6 months').toISOString(),'2024-02-29T12:00:00.000Z')
-  assert.equal(extendDate(new Date('2024-02-29T12:00:00Z'),'1 year').toISOString(),'2025-02-28T12:00:00.000Z')
+test('calendar month end and supported durations', () => {
+  assert.deepEqual([1, 3, 6, 12, 24, 36, 48, 60].map(m => months(m === 1 ? '1 month' : m + ' months')), [1, 3, 6, 12, 24, 36, 48, 60])
+  assert.equal(months('1 year'), 12)
+  assert.deepEqual(prices({ plan: '1 year', amount: 500000 }), { '12 months': 500000 })
+  assert.deepEqual(prices({ plan: '3 months', amount: 150000 }), { '3 months': 150000 })
+  assert.equal(extendDate(new Date('2024-01-31T12:00:00Z'), '1 month').toISOString(), '2024-02-29T12:00:00.000Z')
+  assert.equal(extendDate(new Date('2023-08-31T12:00:00Z'), '6 months').toISOString(), '2024-02-29T12:00:00.000Z')
+  assert.equal(extendDate(new Date('2024-02-29T12:00:00Z'), '12 months').toISOString(), '2025-02-28T12:00:00.000Z')
+  assert.equal(extendDate(new Date('2024-02-29T12:00:00Z'), '60 months').toISOString(), '2029-02-28T12:00:00.000Z')
 })

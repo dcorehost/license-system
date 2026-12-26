@@ -1,6 +1,12 @@
-import { extendDate, months, prices } from '../services/plans.js'
+import { isValidObjectId } from 'mongoose'
+import { validHost } from '../models/index.js'
+import { extendDate, normalizePlan, prices } from '../services/plans.js'
 import { requireValue, state } from '../services/common.js'
 import { getCountries, getCities, getStates } from '../services/locations.js'
+
+const validDate = v =>
+  (v instanceof Date || (typeof v === 'string' && v.trim() !== '') || typeof v === 'number') &&
+  !Number.isNaN(new Date(v).getTime())
 
 export function adminController({ Client, License, Payment }, grace) {
   const fields = new Map([
@@ -13,7 +19,7 @@ export function adminController({ Client, License, Payment }, grace) {
     delete data.__v
     if (doc instanceof License) {
       data.prices = prices(doc)
-      if (data.plan !== '6 months') data.plan = '1 year'
+      data.plan = normalizePlan(data.plan)
       data.status = state(doc, grace)
       delete data.appliedOrders
     }
@@ -28,21 +34,43 @@ export function adminController({ Client, License, Payment }, grace) {
 
   async function save(doc, input) {
     requireValue(input && typeof input === 'object')
+    if (doc instanceof License) {
+      requireValue(!Object.hasOwn(input, 'termDays'), 400, 'Use a renewal plan')
+      if (Object.hasOwn(input, 'clientId')) {
+        requireValue(isValidObjectId(input.clientId), 400, 'Choose a valid client')
+      }
+      if (Object.hasOwn(input, 'domain')) {
+        const domain = typeof input.domain === 'string' ? input.domain.trim().toLowerCase() : ''
+        requireValue(validHost(domain), 400, 'Enter a valid website hostname without http://, path, or port (e.g. example.com)')
+        input = { ...input, domain }
+      }
+      if (Object.hasOwn(input, 'amount')) {
+        requireValue(Number.isSafeInteger(input.amount) && input.amount >= 100, 400, 'Enter a valid payment amount of at least ₹1')
+      }
+      if (Object.hasOwn(input, 'renewalMessage')) {
+        requireValue(typeof input.renewalMessage === 'string' && input.renewalMessage.trim().length <= 500, 400, 'Renewal message must be 500 characters or fewer')
+      }
+      for (const key of ['startDate', 'expiryDate']) {
+        if (Object.hasOwn(input, key)) {
+          requireValue(validDate(input[key]), 400, key === 'startDate' ? 'Enter a valid start date' : 'Enter a valid expiry date')
+        }
+      }
+    }
     for (const key of fields.get(doc.constructor)) {
       if (Object.hasOwn(input, key)) doc.set(key, input[key])
     }
     if (doc instanceof License) {
-      requireValue(!Object.hasOwn(input, 'termDays'), 400, 'Use a renewal plan')
-      if (!doc.isNew && !Object.hasOwn(input,'plan') && !['1 year','6 months'].includes(doc.plan)) doc.plan = '1 year'
-      months(doc.plan)
+      requireValue(doc.clientId, 400, 'Choose a client')
+      requireValue(doc.domain && validHost(doc.domain), 400, 'Enter a valid website hostname without http://, path, or port (e.g. example.com)')
+      doc.plan = normalizePlan(doc.plan)
+      requireValue(Number.isSafeInteger(doc.amount) && doc.amount >= 100, 400, 'Enter a valid payment amount of at least ₹1')
       if (doc.isNew) doc.expiryDate = extendDate(doc.startDate, doc.plan)
-      if (doc.isNew || Object.hasOwn(input, 'sixMonthAmount')) requireValue(doc.sixMonthAmount >= 100, 400, 'Enter both prices')
     }
     await doc.validate()
     if (doc instanceof License) {
       requireValue(await Client.exists({ _id: doc.clientId }), 404, 'Client not found')
       requireValue(doc.expiryDate > doc.startDate, 400, 'Expiry must follow start')
-      if (!doc.isNew && ['amount', 'sixMonthAmount', 'clientId', 'domain'].some(k => doc.isModified(k))) {
+      if (!doc.isNew && ['amount', 'plan', 'sixMonthAmount', 'clientId', 'domain'].some(k => doc.isModified(k))) {
         requireValue(!await Payment.exists({ licenseId: doc._id, status: 'pending' }), 409, 'Open checkout exists')
       }
       doc.status = state(doc, grace)
@@ -75,8 +103,7 @@ export function adminController({ Client, License, Payment }, grace) {
     clients: crud(Client),
     licenses: crud(License),
     async extend(req, res) {
-      const plan = req.body?.plan
-      months(plan)
+      const plan = normalizePlan(req.body?.plan)
       const license = await find(License, req.params.id)
       license.plan = plan
       license.expiryDate = extendDate(Math.max(Date.now(), license.expiryDate), plan)

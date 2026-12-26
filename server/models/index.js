@@ -3,6 +3,9 @@ import { randomBytes } from 'node:crypto'
 import { isIP } from 'node:net'
 
 export const DAY = 86400000
+export const PLAN_MONTHS = [1, 3, 6, 12, 24, 36, 48, 60]
+export const PLAN_LABELS = PLAN_MONTHS.map(m => m === 1 ? '1 month' : m + ' months')
+export const PLAN_ENUM = [...PLAN_LABELS, '1 year']
 export function validHost(host) {
   return typeof host === 'string' && host.length <= 253 &&
     (isIP(host) || host.split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label)))
@@ -32,7 +35,7 @@ const license = new Schema({
   clientId: ref('Client'),
   domain: { ...string, lowercase: true, validate: validHost },
   renewalMessage: { type: String, trim: true, maxlength: 500, default: '' },
-  plan: { type: String, enum: ['6 months', '1 year'], required: true },
+  plan: { type: String, enum: PLAN_ENUM, required: true },
   amount,
   sixMonthAmount: { ...amount, required: false },
   startDate: { type: Date, default: Date.now, required: true },
@@ -46,7 +49,7 @@ const payment = new Schema({
   licenseId: ref('License'),
   razorpayOrderId: { ...string, unique: true },
   razorpayPaymentId: { type: String, unique: true, sparse: true },
-  amount, plan: { type: String, enum: ['6 months', '1 year'] },
+  amount, plan: { type: String, enum: PLAN_ENUM },
   termDays: Number, // Only used to settle orders issued before plan selection.
 
   status: { type: String, enum: ['pending','paid','superseded'], default: 'pending' },

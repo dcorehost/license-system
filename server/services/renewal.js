@@ -1,4 +1,4 @@
-import { prices, months } from './plans.js'
+import { prices, months, normalizePlan } from './plans.js'
 ﻿import { DAY } from '../models/index.js'
 import { requireValue } from './common.js'
 
@@ -9,9 +9,10 @@ export function renewals({ Payment, License }, gateway) {
     const licenseId = license._id
     const filter = { licenseId, status: 'pending' }
     const pending = await Payment.findOne(filter)
-    const amount = prices(license)[plan]
-    requireValue(Number.isSafeInteger(amount), 400, 'Plan price missing')
-    if (pending?.plan === plan && pending.amount === amount) return pending
+    const canonicalPlan = normalizePlan(plan)
+    const amount = prices(license)[canonicalPlan]
+    requireValue(Number.isSafeInteger(amount), 400, 'Plan not available for this license')
+    if (pending?.plan === canonicalPlan && pending.amount === amount) return pending
     const order = await gateway.order(amount)
     requireValue(order.id && order.amount === amount && order.currency === 'INR', 502)
     try {
@@ -19,23 +20,24 @@ export function renewals({ Payment, License }, gateway) {
         const updated = await Payment.updateOne({ _id: pending._id, status: 'pending' }, { status: 'superseded' })
         requireValue(updated.modifiedCount, 409)
       }
-      return await Payment.create({ licenseId, amount, plan, razorpayOrderId: order.id })
+      return await Payment.create({ licenseId, amount, plan: canonicalPlan, razorpayOrderId: order.id })
     } catch (error) {
       if (error.code !== 11000) throw error
       const winner = await Payment.findOne(filter)
       if (!winner) throw error
-      requireValue(winner.plan === plan && winner.amount === amount, 409)
+      requireValue(winner.plan === canonicalPlan && winner.amount === amount, 409)
       return winner
     }
   }
 
   async function order(license, plan) {
+    const canonicalPlan = normalizePlan(plan)
     const running = creating.get(license.id)
     if (running) {
       const current = await running
-      if (current.plan === plan) return current
+      if (current.plan === canonicalPlan) return current
     }
-    const task = create(license, plan).finally(() => creating.delete(license.id))
+    const task = create(license, canonicalPlan).finally(() => creating.delete(license.id))
     creating.set(license.id, task)
     return task
   }
