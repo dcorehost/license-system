@@ -1,14 +1,14 @@
 import { isValidObjectId } from 'mongoose'
 import { validHost } from '../models/index.js'
 import { extendDate, normalizePlan, prices } from '../services/plans.js'
-import { requireValue, state } from '../services/common.js'
+import { getSupport, requireValue, resolveSdkOrigin, state } from '../services/common.js'
 import { getCountries, getCities, getStates } from '../services/locations.js'
 
 const validDate = v =>
   (v instanceof Date || (typeof v === 'string' && v.trim() !== '') || typeof v === 'number') &&
   !Number.isNaN(new Date(v).getTime())
 
-export function adminController({ Client, License, Payment }, grace) {
+export function adminController({ Client, License, Payment, Setting }, grace, env = process.env) {
   const fields = new Map([
     [Client, ['name', 'company', 'taxId', 'countryCode', 'email', 'phone', 'address1', 'address2', 'city', 'state', 'country', 'pincode']],
     [License, ['clientId', 'domain', 'plan', 'amount', 'startDate', 'expiryDate', 'sixMonthAmount', 'renewalMessage']]
@@ -119,6 +119,33 @@ export function adminController({ Client, License, Payment }, grace) {
       const { licenseId } = req.query
       requireValue(licenseId === undefined || typeof licenseId === 'string')
       res.json(await Payment.find(licenseId ? { licenseId } : {}).sort({ createdAt: -1 }))
+    },
+    support: {
+      read: async (req, res) => {
+        const support = await getSupport(Setting, env)
+        res.json({ ...support, sdkOrigin: resolveSdkOrigin(req, env) })
+      },
+      update: async (req, res) => {
+        requireValue(req.body && typeof req.body === 'object')
+        const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : ''
+        const phone = typeof req.body.phone === 'string' ? req.body.phone.trim() : ''
+        requireValue(typeof req.body.visible === 'boolean', 400, 'Choose whether to show or hide contact support')
+        requireValue(!email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), 400, 'Enter a valid support email')
+        requireValue(email.length <= 200, 400, 'Support email must be 200 characters or fewer')
+        requireValue(phone.length <= 40, 400, 'Support phone number must be 40 characters or fewer')
+        const doc = await Setting.findOneAndUpdate(
+          { key: 'support' },
+          { $set: { supportEmail: email, supportPhone: phone, supportVisible: req.body.visible } },
+          { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+        )
+        License.emit('supportChange')
+        res.json({
+          email: doc.supportEmail || '',
+          phone: doc.supportPhone || '',
+          visible: Boolean(doc.supportVisible),
+          sdkOrigin: resolveSdkOrigin(req, env)
+        })
+      }
     },
     locations: {
       countries: (req, res) => res.json(getCountries()),

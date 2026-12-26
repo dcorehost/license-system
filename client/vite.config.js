@@ -4,6 +4,6 @@ import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  server: { proxy: { '/api': 'http://127.0.0.1:3100', '/license-sdk.js': 'http://127.0.0.1:3100' } },
+  server: { cors: false, proxy: { '/api': 'http://127.0.0.1:3100', '/license-sdk.js': 'http://127.0.0.1:3100' } },
 })
 

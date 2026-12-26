@@ -1,10 +1,10 @@
 import { prices, months, normalizePlan } from '../services/plans.js'
 import { DAY, validHost } from '../models/index.js'
-import { requireValue, state } from '../services/common.js'
+import { getSupport, requireValue, state } from '../services/common.js'
 import { renewals } from '../services/renewal.js'
 
-export function publicController(models, gateway, grace, supportEmail) {
-  const { License, Payment } = models
+export function publicController(models, gateway, grace, env = process.env) {
+  const { License, Payment, Setting } = models
   const renewal = renewals(models, gateway)
   const streams = new Map()
   let total = 0
@@ -15,14 +15,14 @@ export function publicController(models, gateway, grace, supportEmail) {
     const host = domain.toLowerCase()
     if (req.headers.origin) {
       const origin = URL.parse(req.headers.origin)
-      requireValue(origin && ['https:', 'http:'].includes(origin.protocol) && origin.hostname === host, 403)
+      requireValue(origin && ['https:', 'http:'].includes(origin.protocol) && origin.hostname === host, 403, 'Origin does not match license domain')
     }
     const license = await License.findOne({ licenseKey: key, domain: host })
     requireValue(license, 403, 'License or domain invalid')
     return license
   }
 
-  function info(license) {
+  function info(license, support = { email: '', phone: '', visible: false }) {
     return {
       status: state(license, grace),
       renewalMessage: license.renewalMessage,
@@ -33,7 +33,9 @@ export function publicController(models, gateway, grace, supportEmail) {
       renewUrl: '/api/license/create-order',
       prices: prices(license),
       plan: normalizePlan(license.plan),
-      supportEmail
+      supportEmail: support.visible ? support.email : '',
+      supportPhone: support.visible ? support.phone : '',
+      supportVisible: Boolean(support.visible)
     }
   }
 
@@ -51,8 +53,10 @@ export function publicController(models, gateway, grace, supportEmail) {
       const changed = id => {
         if (id === license.id) res.write('data: refresh\n\n')
       }
+      const refreshAll = () => res.write('data: refresh\n\n')
       const heartbeat = setInterval(() => res.write(': ping\n\n'), 25000)
       License.on('renewalChange', changed)
+      License.on('supportChange', refreshAll)
       res.on('close', () => {
         total--
         const remaining = streams.get(ip) - 1
@@ -60,11 +64,12 @@ export function publicController(models, gateway, grace, supportEmail) {
         else streams.delete(ip)
         clearInterval(heartbeat)
         License.off('renewalChange', changed)
+        License.off('supportChange', refreshAll)
       })
     },
     async check(req, res) {
       const license = await lookup(req, req.query)
-      const data = info(license)
+      const data = info(license, await getSupport(Setting, env))
       await License.updateOne({ _id: license._id, __v: license.__v }, {
         $set: { status: data.status, lastCheckedAt: new Date() }
       })
@@ -72,7 +77,7 @@ export function publicController(models, gateway, grace, supportEmail) {
     },
     async order(req, res) {
       const license = await lookup(req, req.body)
-      requireValue(license.status === 'suspended' || info(license).daysLeft <= 7, 409)
+      requireValue(license.status === 'suspended' || info(license).daysLeft <= 7, 409, 'Renewal opens 7 days before expiry or while suspended')
       const { plan } = req.body
       months(plan)
       requireValue(gateway.ready, 503, "Razorpay is not configured")
@@ -88,7 +93,7 @@ export function publicController(models, gateway, grace, supportEmail) {
       gateway.verifyCheckout(row.razorpayOrderId, id, sig)
       const payment = await gateway.payment(id)
       requireValue(payment.id === id && payment.order_id === order && await renewal.settle(payment), 409)
-      res.json(info(await License.findById(license._id)))
+      res.json(info(await License.findById(license._id), await getSupport(Setting, env)))
     },
     async webhook(req, res) {
       requireValue(Buffer.isBuffer(req.body))

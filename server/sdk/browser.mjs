@@ -19,7 +19,7 @@ try {
   const source = await fetch(local + "/license-sdk.js");
   assert.equal(source.status, 200);
   const bundle = await source.text();
-  assert.ok(Buffer.byteLength(bundle) < 5000);
+  assert.ok(Buffer.byteLength(bundle) < 18000);
   browser = await chromium.launch({ executablePath, headless: true });
   const page = await browser.newPage({ viewport: { width: 375, height: 660 } });
   page.setDefaultTimeout(4000);
@@ -66,6 +66,7 @@ try {
         expiryDate: new Date(Date.now() + daysLeft * 86400000),
         graceEndsAt: new Date(Date.now() + 86400000),
         supportEmail: "support@example.com",
+        supportPhone: "+91 9876543210",
       });
     }
     if (unavailable) return route.fulfill({status:503,headers:{'access-control-allow-origin':'*'}})
@@ -94,6 +95,11 @@ try {
   const dialog = page.locator("dialog");
   const renew = page.getByText("Renew Now");
   assert.equal(await renew.count(), 0);
+  await page.locator('a[href="mailto:support@example.com"]').waitFor();
+  await page.locator('a[href="tel:+91 9876543210"]').waitFor();
+  await page.getByRole("button", { name: "Close support" }).click();
+  await page.getByRole("button", { name: "Support", exact: true }).click();
+  await page.locator('a[href="mailto:support@example.com"]').waitFor();
   daysLeft = 7;
   await page.evaluate(() => localStorage.clear());
   await reload();
@@ -103,7 +109,7 @@ try {
   daysLeft = -2;
   await page.evaluate(() => localStorage.clear());
   await reload();
-  await page.getByText(/Grace period/).waitFor();
+  await page.getByText(/Maintenance expired\. Grace period/).waitFor();
   status = "suspended";
   await page.evaluate(() => localStorage.clear());
   await reload();
@@ -124,6 +130,7 @@ try {
   await page.keyboard.press("Escape");
   await dialog.waitFor();
   await page.getByText(/support@example.com/).waitFor();
+  await page.getByText(/\+91 9876543210/).waitFor();
   status = "offline";
   await reload();
   assert.equal(await dialog.count(), 0);

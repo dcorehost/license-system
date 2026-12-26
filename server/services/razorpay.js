@@ -1,4 +1,4 @@
-﻿import { createHmac, timingSafeEqual } from 'node:crypto'
+import { createHmac, timingSafeEqual } from 'node:crypto'
 import { requireValue } from './common.js'
 
 function verify(secret, data, signature) {
@@ -12,17 +12,20 @@ export function razorpay(env, request) {
   const { RAZORPAY_KEY_ID: key, RAZORPAY_KEY_SECRET: secret, RAZORPAY_WEBHOOK_SECRET: webhook } = env
   async function api(path, body) {
     requireValue(key && secret, 503, 'Checkout unavailable')
+    const headers = { Authorization: 'Basic ' + Buffer.from(key + ':' + secret).toString('base64') }
+    if (body) headers['Content-Type'] = 'application/json'
     const response = await request('https://api.razorpay.com/v1/' + path, {
       redirect: 'error',
       method: body ? 'POST' : 'GET',
-      headers: {
-        Authorization: 'Basic ' + Buffer.from(key + ':' + secret).toString('base64'),
-        'Content-Type': 'application/json'
-      },
+      headers,
       signal: AbortSignal.timeout(12000),
-      body: JSON.stringify(body)
+      ...(body ? { body: JSON.stringify(body) } : {})
     })
-    requireValue(response.ok, 502, 'Payment provider request failed')
+    if (!response.ok) {
+      const detail = await response.json().catch(() => null)
+      console.error('Razorpay error:', path, response.status, detail?.error?.code || '', detail?.error?.description || '')
+      requireValue(false, 502, detail?.error?.description || 'Payment provider request failed')
+    }
     return response.json()
   }
   return {

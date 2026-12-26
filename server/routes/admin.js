@@ -15,6 +15,8 @@ export function adminRoutes(controller, env) {
   router.post('/licenses/:id/extend', controller.extend)
   router.post('/licenses/:id/suspend', controller.suspend)
   router.get('/payments', controller.payments)
+  router.get('/support', controller.support.read)
+  router.patch('/support', controller.support.update)
   router.get('/locations/countries', controller.locations.countries)
   router.get('/locations/cities', controller.locations.cities)
   router.get('/locations/states', controller.locations.states)

@@ -1,4 +1,5 @@
 import { extendDate, months, prices } from '../services/plans.js'
+import { resolveSdkOrigin } from '../services/common.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHmac, randomUUID } from 'node:crypto'
@@ -48,6 +49,15 @@ test('admin CRUD, domain, grace, checkout and concurrent capture retries', async
   const springfieldStates = await call('admin/locations/states?country=United+States&city=Springfield')
   assert.ok(springfieldStates.length > 1)
   await call('admin/locations/cities', undefined, 400)
+  const initialSupport = await call('admin/support')
+  assert.ok(initialSupport.sdkOrigin.startsWith('http://'))
+  await call('admin/support', { email: 'not-an-email', phone: '123', visible: true }, 400, 'PATCH')
+  await call('admin/support', { email: 'help@example.com', phone: '123' }, 400, 'PATCH')
+  await call('admin/support', { email: 'help@example.com', phone: '1'.repeat(41), visible: true }, 400, 'PATCH')
+  const savedSupport = await call('admin/support', { email: 'help@example.com', phone: '+91 9876543210', visible: true }, 200, 'PATCH')
+  assert.equal(savedSupport.email, 'help@example.com')
+  assert.equal(savedSupport.phone, '+91 9876543210')
+  assert.equal(savedSupport.visible, true)
   const client = await call('admin/clients', {
     name: 'Alice', countryCode: '+91', email: 'a@example.com', phone: '123',
     address1: '123 Main St', city: 'Mumbai', state: 'Maharashtra', country: 'India', pincode: '400001'
@@ -88,6 +98,15 @@ test('admin CRUD, domain, grace, checkout and concurrent capture retries', async
   await call(check, undefined, 403, 'GET', { Origin: 'https://other.example.com' })
   await call(check + '.invalid', undefined, 403)
   assert.equal((await call(check)).status, 'expired')
+  const checkedSupport = await call(check)
+  assert.equal(checkedSupport.supportEmail, 'help@example.com')
+  assert.equal(checkedSupport.supportPhone, '+91 9876543210')
+  assert.equal(checkedSupport.supportVisible, true)
+  await call('admin/support', { email: 'help@example.com', phone: '+91 9876543210', visible: false }, 200, 'PATCH')
+  const hiddenSupport = await call(check)
+  assert.equal(hiddenSupport.supportEmail, '')
+  assert.equal(hiddenSupport.supportPhone, '')
+  assert.equal(hiddenSupport.supportVisible, false)
   await call(path, { renewalMessage: '  Please renew today  ' }, 200, 'PATCH')
   assert.equal((await call(check)).renewalMessage, 'Please renew today')
   await call(path, { renewalMessage: 'x'.repeat(501) }, 400, 'PATCH')
@@ -141,7 +160,7 @@ test('admin CRUD, domain, grace, checkout and concurrent capture retries', async
   await call(path + '/suspend', { suspended: true })
   await hook()
   assert.equal((await call(check)).status, 'suspended')
-  for (let i = 0; i < 49; i++) await call(check)
+  for (let i = 0; i < 47; i++) await call(check)
   await call(check, undefined, 429)
   await call(path, undefined, 204, 'DELETE')
   await call('admin/clients/' + client._id, undefined, 204, 'DELETE')
@@ -158,4 +177,9 @@ test('calendar month end and supported durations', () => {
   assert.equal(extendDate(new Date('2023-08-31T12:00:00Z'), '6 months').toISOString(), '2024-02-29T12:00:00.000Z')
   assert.equal(extendDate(new Date('2024-02-29T12:00:00Z'), '12 months').toISOString(), '2025-02-28T12:00:00.000Z')
   assert.equal(extendDate(new Date('2024-02-29T12:00:00Z'), '60 months').toISOString(), '2029-02-28T12:00:00.000Z')
+  const reqDev = { protocol: 'http', get: name => name.toLowerCase() === 'host' ? 'localhost:5173' : undefined }
+  assert.equal(resolveSdkOrigin(reqDev, { PORT: '3100' }), 'http://localhost:3100')
+  assert.equal(resolveSdkOrigin(reqDev, { PORT: '3100', PUBLIC_API_URL: 'https://api.example.com/' }), 'https://api.example.com')
+  const reqProd = { protocol: 'http', get: name => name.toLowerCase() === 'host' ? 'license.example.com' : name.toLowerCase() === 'x-forwarded-proto' ? 'https' : undefined }
+  assert.equal(resolveSdkOrigin(reqProd, { PORT: '3100' }), 'https://license.example.com')
 })

@@ -11,7 +11,7 @@ function local(value) {
   return new Date(d - d.getTimezoneOffset()*60000).toISOString().slice(0,16)
 }
 
-export default function Editor({ selection, clients, close, saved }) {
+export default function Editor({ selection, clients, sdkOrigin, close, saved }) {
   const { kind, item = {}, action } = selection
   const license = kind === 'licenses'
   const label = license ? 'license' : 'client'
@@ -23,7 +23,8 @@ export default function Editor({ selection, clients, close, saved }) {
   const [busy, wait] = useState(false)
   const [copied, setCopied] = useState('')
   useEffect(() => { ref.current.showModal() }, [])
-  const script = '<script defer src="' + location.origin + '/license-sdk.js" data-key="' + item.licenseKey + '"></script>'
+  const base = (sdkOrigin || location.origin).replace(/\/+$/, '')
+  const script = '<script defer src="' + base + '/license-sdk.js" data-key="' + item.licenseKey + '"></script>'
   async function copy(name, value) {
     try { await navigator.clipboard.writeText(value); setCopied(name) }
     catch { report('Select and copy the text manually.') }
@@ -75,7 +76,7 @@ export default function Editor({ selection, clients, close, saved }) {
   return <dialog ref={ref} className={clientForm ? 'dialog-wide' : undefined} onCancel={busy?e=>e.preventDefault():close}>
     <div className="flex items-center justify-between mb-5"><h2>{title}</h2><button disabled={busy} onClick={close} aria-label="Close"><X/></button></div>
     {action === 'SDK' ? <>
-      <p>Place this script once on <b>{item.domain}</b>. Use your deployed HTTPS server address for production.</p>
+      <p>Place this script once on <b>{item.domain}</b>. It loads from your backend URL (<b>{base}</b>). For production HTTPS, set <code>PUBLIC_API_URL</code> on the server or proxy <code>/license-sdk.js</code> and <code>/api</code> on your frontend domain.</p>
       {Object.entries({'License key': item.licenseKey, 'Embed code': script}).map(([name, value])=>
         <div key={name} className="mt-5"><div className="flex justify-between items-center">{name}
         <button className="link" onClick={()=>copy(name,value)}><Copy/>{copied===name?'Copied':'Copy'}</button></div>

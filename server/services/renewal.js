@@ -1,5 +1,5 @@
 import { prices, months, normalizePlan } from './plans.js'
-﻿import { DAY } from '../models/index.js'
+import { DAY } from '../models/index.js'
 import { requireValue } from './common.js'
 
 export function renewals({ Payment, License }, gateway) {

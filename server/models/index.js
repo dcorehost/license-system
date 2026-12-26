@@ -57,10 +57,18 @@ const payment = new Schema({
 }, options)
 payment.index({ licenseId: 1, status: 1 }, { unique: true, partialFilterExpression: { status: 'pending' } })
 
+const setting = new Schema({
+  key: { type: String, required: true, unique: true, trim: true, maxlength: 50 },
+  supportEmail: { type: String, trim: true, lowercase: true, maxlength: 200, default: '' },
+  supportPhone: { type: String, trim: true, maxlength: 40, default: '' },
+  supportVisible: { type: Boolean, default: true }
+}, options)
+
 export async function models(db) {
   const Client = db.model('Client', client)
   const License = db.model('License', license)
   const Payment = db.model('Payment', payment)
-  await Promise.all([Client.init(), License.init(), Payment.init()])
-  return { Client, License, Payment }
+  const Setting = db.model('Setting', setting)
+  await Promise.all([Client.init(), License.init(), Payment.init(), Setting.init()])
+  return { Client, License, Payment, Setting }
 }
