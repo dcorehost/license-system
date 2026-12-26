@@ -162,7 +162,8 @@ function Dashboard() {
   </div>
 }
 
-function logout() {
+async function logout() {
+  try { await api('logout', 'POST') } catch { /* Clear local session even if offline. */ }
   sessionStorage.removeItem('admin')
   location.reload()
 }

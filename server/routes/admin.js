@@ -4,9 +4,10 @@ import { adminAuth } from '../middleware/auth.js'
 
 export function adminRoutes(controller, env) {
   const router = Router()
-  const { login, protect } = adminAuth(env)
-  router.post('/login', rateLimit({ windowMs: 900000, limit: 10 }), login)
-  router.use(protect)
+  const { login, logout, protect } = adminAuth(env)
+  router.post('/login', rateLimit({ windowMs: 900000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false }), login)
+  router.use(rateLimit({ windowMs: 60000, limit: 120, standardHeaders: 'draft-7', legacyHeaders: false }), protect)
+  router.post('/logout', logout)
   for (const name of ['clients', 'licenses']) {
     const handlers = controller[name]
     router.route('/' + name).get(handlers.list).post(handlers.create)

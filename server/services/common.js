@@ -4,6 +4,25 @@ export function requireValue(ok, status = 400, message = 'Invalid request') {
   if (!ok) throw Object.assign(new Error(message), { status, expose: true })
 }
 
+function hasUnsafeKey(value, depth = 0) {
+  if (!value || typeof value !== 'object' || Buffer.isBuffer(value) || depth > 8) return false
+  if (Array.isArray(value)) return value.some(item => hasUnsafeKey(item, depth + 1))
+  for (const key of Object.keys(value)) {
+    if (key.startsWith('$') || key.includes('.') || key === '__proto__' || key === 'constructor' || key === 'prototype') {
+      return true
+    }
+    if (hasUnsafeKey(value[key], depth + 1)) return true
+  }
+  return false
+}
+
+export function rejectUnsafeKeys(req, res, next) {
+  if (hasUnsafeKey(req.query) || hasUnsafeKey(req.body)) {
+    return res.status(400).json({ error: 'Invalid input' })
+  }
+  next()
+}
+
 export function state(license, graceDays, now = Date.now()) {
   if (license.status === 'suspended') return 'suspended'
   const remaining = license.expiryDate.getTime() - now

@@ -27,6 +27,7 @@ export function adminController({ Client, License, Payment, Setting }, grace, en
   }
 
   async function find(Model, id) {
+    requireValue(typeof id === 'string' && isValidObjectId(id), 400, 'Invalid record ID')
     const doc = await Model.findById(id)
     requireValue(doc, 404, 'Record not found')
     return doc
@@ -117,8 +118,8 @@ export function adminController({ Client, License, Payment, Setting }, grace, en
     },
     async payments(req, res) {
       const { licenseId } = req.query
-      requireValue(licenseId === undefined || typeof licenseId === 'string')
-      res.json(await Payment.find(licenseId ? { licenseId } : {}).sort({ createdAt: -1 }))
+      requireValue(licenseId === undefined || (typeof licenseId === 'string' && isValidObjectId(licenseId)), 400, 'Invalid license ID')
+      res.json(await Payment.find(licenseId ? { licenseId } : {}).select('-__v').sort({ createdAt: -1 }))
     },
     support: {
       read: async (req, res) => {

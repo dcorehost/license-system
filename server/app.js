@@ -5,6 +5,7 @@ import { publicController } from './controllers/license.js'
 import { adminController } from './controllers/admin.js'
 import { adminRoutes } from './routes/admin.js'
 import { publicRoutes } from './routes/api.js'
+import { rejectUnsafeKeys } from './services/common.js'
 import dns from "node:dns";
 
 dns.setServers(["8.8.8.8", "1.1.1.1"]);
@@ -34,8 +35,8 @@ export function createApp(models, env = process.env, request = fetch) {
     res.sendFile(path.join(import.meta.dirname, 'public/license-sdk.js'))
   })
   const gateway = razorpay(env, request)
-  app.use('/api', publicRoutes(publicController(models, gateway, grace, env)))
-  app.use('/api/admin', express.json({ limit: '16kb' }), adminRoutes(adminController(models, grace, env), env))
+  app.use('/api', rejectUnsafeKeys, publicRoutes(publicController(models, gateway, grace, env)))
+  app.use('/api/admin', express.json({ limit: '16kb' }), rejectUnsafeKeys, adminRoutes(adminController(models, grace, env), env))
   app.use(express.static(path.resolve(import.meta.dirname, '../client/dist')))
   app.use((req, res) => res.sendStatus(404))
   app.use((err, req, res, next) => {
