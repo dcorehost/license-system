@@ -14,7 +14,7 @@
     data?.error || 'Could not reach the admin API.')
   return data
 }
-
+   
 export const money = value => (value / 100).toLocaleString('en-IN', {
   style: 'currency', currency: 'INR', minimumFractionDigits: 0
 })
