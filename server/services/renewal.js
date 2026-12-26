@@ -51,6 +51,7 @@ export function renewals({ Payment, License }, gateway) {
       requireValue(row.razorpayPaymentId === entity.id, 409)
       return true
     }
+    requireValue(row.status !== 'superseded', 409, 'Order was replaced by a newer checkout')
     // Commit the order marker and extension together. A retry can finish
     // the payment record even if the process stopped between the two writes.
     const startDate = { $max: ['$expiryDate', '$NOW'] }

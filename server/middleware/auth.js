@@ -14,8 +14,9 @@ export function adminAuth(env) {
     login(req, res) {
       requireValue(configured, 503, 'Admin credentials not configured')
       const { email, password } = req.body || {}
-      requireValue(typeof password === 'string' && timingSafeEqual(digest(password), digest(ADMIN_PASSWORD))
-        && email === ADMIN_EMAIL, 401, 'Invalid credentials')
+      requireValue(typeof email === 'string' && typeof password === 'string'
+        && timingSafeEqual(digest(email), digest(ADMIN_EMAIL))
+        && timingSafeEqual(digest(password), digest(ADMIN_PASSWORD)), 401, 'Invalid credentials')
       res.json({ token: jwt.sign({ sub: 'admin' }, JWT_SECRET, { expiresIn: '1h', algorithm: 'HS256' }) })
     },
     protect(req, res, next) {

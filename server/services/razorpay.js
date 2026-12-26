@@ -10,6 +10,9 @@ function verify(secret, data, signature) {
 
 export function razorpay(env, request) {
   const { RAZORPAY_KEY_ID: key, RAZORPAY_KEY_SECRET: secret, RAZORPAY_WEBHOOK_SECRET: webhook } = env
+  if (key && secret && !webhook) {
+    console.warn('RAZORPAY_WEBHOOK_SECRET is missing — payment webhooks will return 503.')
+  }
   async function api(path, body) {
     requireValue(key && secret, 503, 'Checkout unavailable')
     const headers = { Authorization: 'Basic ' + Buffer.from(key + ':' + secret).toString('base64') }

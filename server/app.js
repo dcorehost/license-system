@@ -5,17 +5,19 @@ import { publicController } from './controllers/license.js'
 import { adminController } from './controllers/admin.js'
 import { adminRoutes } from './routes/admin.js'
 import { publicRoutes } from './routes/api.js'
-import dotenv from "dotenv";
 import dns from "node:dns";
 
 dns.setServers(["8.8.8.8", "1.1.1.1"]);
-dotenv.config();
-  
+
 export function createApp(models, env = process.env, request = fetch) {
   const grace = Number(env.GRACE_DAYS || '7')
   if (!Number.isSafeInteger(grace) || grace < 0) throw new Error('Invalid GRACE_DAYS')
   const app = express()
   app.disable('x-powered-by')
+  const trustProxy = env.TRUST_PROXY !== undefined && env.TRUST_PROXY !== ''
+    ? (env.TRUST_PROXY === 'true' ? true : env.TRUST_PROXY === 'false' ? false : Number.isInteger(Number(env.TRUST_PROXY)) ? Number(env.TRUST_PROXY) : env.TRUST_PROXY)
+    : (env.NODE_ENV === 'production' ? 1 : false)
+  app.set('trust proxy', trustProxy)
   app.use((req, res, next) => {
     res.set({
       'Cache-Control': 'no-store',

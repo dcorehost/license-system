@@ -84,8 +84,8 @@ export default function Support({ support, updated }) {
 
       {support?.sdkOrigin && <section className="card p-6">
         <p className="eyebrow mb-2">Backend SDK URL</p>
-        <p className="text-slate-500 text-xs mb-3">All generated embed scripts automatically use this backend URL.</p>
-        <code className="block break-all p-3 rounded-lg bg-slate-100 text-xs text-slate-700">{support.sdkOrigin}/license-sdk.js</code>
+        <p className="text-slate-500 text-xs mb-3">All generated embed scripts automatically use this URL.</p>
+        <code className="block break-all p-3 rounded-lg bg-slate-100 text-xs text-slate-700">{(/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(support.sdkOrigin) && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(location.origin) ? location.origin : support.sdkOrigin)}/license-sdk.js</code>
       </section>}
     </div>
   </div>

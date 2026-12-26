@@ -162,6 +162,13 @@ test('admin CRUD, domain, grace, checkout and concurrent capture retries', async
   assert.equal((await call(check)).status, 'suspended')
   for (let i = 0; i < 47; i++) await call(check)
   await call(check, undefined, 429)
+  const oldOrder = await store.Payment.create({
+    licenseId: license._id, razorpayOrderId: 'order_old_superseded', amount: 10000, plan: '1 month', status: 'superseded'
+  })
+  const staleEvent = { event: 'payment.captured', payload: { payment: { entity: { id: 'pay_stale', order_id: oldOrder.razorpayOrderId, amount: 10000, currency: 'INR', status: 'captured' } } } }
+  await call('razorpay/webhook', staleEvent, 409, 'POST', {
+    'x-razorpay-signature': sign('webhook', JSON.stringify(staleEvent))
+  })
   await call(path, undefined, 204, 'DELETE')
   await call('admin/clients/' + client._id, undefined, 204, 'DELETE')
 })
@@ -182,4 +189,8 @@ test('calendar month end and supported durations', () => {
   assert.equal(resolveSdkOrigin(reqDev, { PORT: '3100', PUBLIC_API_URL: 'https://api.example.com/' }), 'https://api.example.com')
   const reqProd = { protocol: 'http', get: name => name.toLowerCase() === 'host' ? 'license.example.com' : name.toLowerCase() === 'x-forwarded-proto' ? 'https' : undefined }
   assert.equal(resolveSdkOrigin(reqProd, { PORT: '3100' }), 'https://license.example.com')
+  const reqForwarded = { protocol: 'http', get: name => ({ host: '127.0.0.1:3000', 'x-forwarded-host': 'license.dcorehost.com', 'x-forwarded-proto': 'https' })[name.toLowerCase()] }
+  assert.equal(resolveSdkOrigin(reqForwarded, { PORT: '3000' }), 'https://license.dcorehost.com')
+  const reqSpoofed = { protocol: 'http', get: name => ({ host: 'license.dcorehost.com', 'x-forwarded-host': 'evil.com/path@x', 'x-forwarded-proto': 'javascript' })[name.toLowerCase()] }
+  assert.equal(resolveSdkOrigin(reqSpoofed, { PORT: '3000' }), 'https://license.dcorehost.com')
 })

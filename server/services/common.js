@@ -1,4 +1,4 @@
-import { DAY } from '../models/index.js'
+import { DAY, validHost } from '../models/index.js'
 
 export function requireValue(ok, status = 400, message = 'Invalid request') {
   if (!ok) throw Object.assign(new Error(message), { status, expose: true })
@@ -25,12 +25,25 @@ export async function getSupport(Setting, env = process.env) {
   }
 }
 
+function safeHost(raw) {
+  const value = (raw || '').split(',')[0].trim()
+  const match = /^(\[[^\]]+\]|[^:/\s]+)(?::(\d{1,5}))?$/.exec(value)
+  if (!match) return ''
+  const hostname = match[1].replace(/^\[|\]$/g, '')
+  const port = match[2] ? Number(match[2]) : null
+  if (!validHost(hostname)) return ''
+  if (port !== null && (port < 1 || port > 65535)) return ''
+  return match[1] + (port !== null ? ':' + port : '')
+}
+
 export function resolveSdkOrigin(req, env = process.env) {
   const configured = (env.PUBLIC_API_URL || env.SDK_ORIGIN || '').trim().replace(/\/+$/, '')
   if (configured) return configured
   const port = String(env.PORT || 3100)
-  const host = (req.get('host') || '').trim()
-  const proto = (req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim()
+  const host = safeHost(req.get('x-forwarded-host')) || safeHost(req.get('host'))
+  if (!host) return ''
+  const rawProto = (req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim().toLowerCase()
+  const proto = rawProto === 'https' || rawProto === 'http' ? rawProto : 'https'
   if (/^(localhost|127\.0\.0\.1):\d+$/i.test(host) && !host.endsWith(':' + port)) {
     return proto + '://' + host.split(':')[0] + ':' + port
   }

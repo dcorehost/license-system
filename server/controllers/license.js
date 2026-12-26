@@ -5,6 +5,7 @@ import { renewals } from '../services/renewal.js'
 
 export function publicController(models, gateway, grace, env = process.env) {
   const { License, Payment, Setting } = models
+  if (License?.setMaxListeners && License.getMaxListeners?.() !== 21) License.setMaxListeners(0)
   const renewal = renewals(models, gateway)
   const streams = new Map()
   let total = 0

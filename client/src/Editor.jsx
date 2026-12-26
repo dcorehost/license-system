@@ -23,7 +23,8 @@ export default function Editor({ selection, clients, sdkOrigin, close, saved }) 
   const [busy, wait] = useState(false)
   const [copied, setCopied] = useState('')
   useEffect(() => { ref.current.showModal() }, [])
-  const base = (sdkOrigin || location.origin).replace(/\/+$/, '')
+  const isLocal = value => /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(value || '')
+  const base = (sdkOrigin && (!isLocal(sdkOrigin) || isLocal(location.origin)) ? sdkOrigin : location.origin).replace(/\/+$/, '')
   const script = '<script defer src="' + base + '/license-sdk.js" data-key="' + item.licenseKey + '"></script>'
   async function copy(name, value) {
     try { await navigator.clipboard.writeText(value); setCopied(name) }
